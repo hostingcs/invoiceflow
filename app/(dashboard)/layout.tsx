@@ -13,6 +13,7 @@ export default async function DashboardLayout({
       <Sidebar
         user={{ name: user.name, email: user.email }}
         plan={user.plan}
+        isAdmin={user.role === "admin"}
       />
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar />

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
+import { isAdminEmail } from "@/lib/admin";
+import { sendEmail, welcomeEmail } from "@/lib/email";
 
 const Schema = z.object({
   name: z.string().min(1, "Name is required").max(100),
@@ -30,15 +32,25 @@ export async function POST(req: NextRequest) {
       );
     }
     const passwordHash = await hashPassword(password);
+    const lower = email.toLowerCase();
     const user = await prisma.user.create({
       data: {
-        email: email.toLowerCase(),
+        email: lower,
         passwordHash,
         name,
         businessName: name,
+        role: isAdminEmail(lower) ? "admin" : "user",
       },
     });
     await setSessionCookie(user.id);
+    const mail = welcomeEmail({ name: user.name });
+    sendEmail({
+      to: user.email,
+      subject: mail.subject,
+      html: mail.html,
+      type: "welcome",
+      userId: user.id,
+    }).catch(() => undefined);
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("Signup error", e);

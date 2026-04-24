@@ -1,21 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PLANS } from "@/lib/plans";
-import { Check, ExternalLink, Loader2, Sparkles } from "lucide-react";
+import { Check, ExternalLink, Loader2, Sparkles, Wand2 } from "lucide-react";
 
 export function BillingPanel({
   plan,
   stripeReady,
   hasSubscription,
+  spoofEnabled,
+  stripeStatus,
 }: {
   plan: string;
   stripeReady: boolean;
   hasSubscription: boolean;
+  spoofEnabled: boolean;
+  stripeStatus: string | null;
 }) {
-  const [loading, setLoading] = useState<"checkout" | "portal" | null>(null);
+  const router = useRouter();
+  const [loading, setLoading] = useState<
+    "checkout" | "portal" | "spoof_on" | "spoof_off" | null
+  >(null);
 
   async function startCheckout() {
     setLoading("checkout");
@@ -39,8 +47,29 @@ export function BillingPanel({
       setLoading(null);
     }
   }
+  async function spoofUpgrade() {
+    setLoading("spoof_on");
+    try {
+      const res = await fetch("/api/dev/upgrade", { method: "POST" });
+      if (res.ok) router.refresh();
+      else alert("Spoof upgrade failed.");
+    } finally {
+      setLoading(null);
+    }
+  }
+  async function spoofDowngrade() {
+    setLoading("spoof_off");
+    try {
+      const res = await fetch("/api/dev/upgrade", { method: "DELETE" });
+      if (res.ok) router.refresh();
+    } finally {
+      setLoading(null);
+    }
+  }
 
   const isPro = plan === "pro";
+  const isDevSpoofed = stripeStatus === "dev_spoof";
+  const isAdminGranted = stripeStatus === "admin_granted";
 
   return (
     <div className="space-y-5">
@@ -52,6 +81,15 @@ export function BillingPanel({
               <Badge variant={isPro ? "brand" : "default"}>
                 {isPro ? "Pro" : "Free"}
               </Badge>
+              {isDevSpoofed && (
+                <Badge variant="warning">
+                  <Wand2 className="h-3 w-3" />
+                  Dev spoof
+                </Badge>
+              )}
+              {isAdminGranted && (
+                <Badge variant="brand">Admin granted</Badge>
+              )}
             </div>
             <p className="text-sm text-ink-500 mt-1">
               {isPro
@@ -59,16 +97,30 @@ export function BillingPanel({
                 : "3 invoices per month, up to 5 clients."}
             </p>
           </div>
-          {isPro && hasSubscription && (
-            <Button variant="outline" onClick={openPortal} disabled={loading !== null}>
-              {loading === "portal" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ExternalLink className="h-4 w-4" />
-              )}
-              Manage subscription
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {isPro && hasSubscription && (
+              <Button variant="outline" onClick={openPortal} disabled={loading !== null}>
+                {loading === "portal" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ExternalLink className="h-4 w-4" />
+                )}
+                Manage subscription
+              </Button>
+            )}
+            {isPro && isDevSpoofed && spoofEnabled && (
+              <Button
+                variant="outline"
+                onClick={spoofDowngrade}
+                disabled={loading !== null}
+              >
+                {loading === "spoof_off" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                Cancel dev upgrade
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -101,17 +153,8 @@ export function BillingPanel({
                 </li>
               ))}
             </ul>
-            <div className="mt-7">
-              {!stripeReady ? (
-                <div className="rounded-xl bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-100 px-4 py-3 text-sm">
-                  <strong>Stripe not configured.</strong> Add your test keys and
-                  <code className="mx-1 rounded bg-white px-1.5 py-0.5 text-xs text-ink-900 ring-1 ring-inset ring-amber-200">
-                    STRIPE_PRO_PRICE_ID
-                  </code>
-                  to <code className="rounded bg-white px-1.5 py-0.5 text-xs text-ink-900 ring-1 ring-inset ring-amber-200">.env</code>{" "}
-                  to enable upgrades.
-                </div>
-              ) : (
+            <div className="mt-7 flex flex-wrap gap-3">
+              {stripeReady && (
                 <Button
                   variant="brand"
                   size="lg"
@@ -121,10 +164,40 @@ export function BillingPanel({
                   {loading === "checkout" ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : null}
-                  Upgrade to Pro
+                  Upgrade with Stripe
+                </Button>
+              )}
+              {spoofEnabled && (
+                <Button
+                  variant={stripeReady ? "outline" : "brand"}
+                  size="lg"
+                  onClick={spoofUpgrade}
+                  disabled={loading !== null}
+                >
+                  {loading === "spoof_on" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Wand2 className="h-4 w-4" />
+                  )}
+                  Simulate upgrade (dev)
                 </Button>
               )}
             </div>
+            {!stripeReady && !spoofEnabled && (
+              <div className="mt-5 rounded-xl bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-100 px-4 py-3 text-sm">
+                <strong>Upgrades disabled.</strong> Set up Stripe or enable{" "}
+                <code className="mx-1 rounded bg-white px-1.5 py-0.5 text-xs ring-1 ring-inset ring-amber-200">
+                  DEV_ALLOW_SPOOF_BILLING=1
+                </code>
+                in <code className="rounded bg-white px-1.5 py-0.5 text-xs ring-1 ring-inset ring-amber-200">.env</code>.
+              </div>
+            )}
+            {!stripeReady && spoofEnabled && (
+              <p className="mt-3 text-xs text-ink-500">
+                Stripe isn&apos;t configured. Simulate upgrade skips payment for
+                local testing.
+              </p>
+            )}
           </div>
         </div>
       )}

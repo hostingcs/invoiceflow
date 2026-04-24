@@ -12,6 +12,7 @@ model User {
   email             String    @unique
   passwordHash      String
   name              String?
+  role              String    @default("user")
   businessName      String?
   businessEmail     String?
   businessAddress   String?
@@ -28,6 +29,7 @@ model User {
 
   clients  Client[]
   invoices Invoice[]
+  emails   EmailLog[]
 }
 
 model Client {
@@ -77,6 +79,26 @@ model Invoice {
 
   @@index([userId])
   @@index([clientId])
+}
+
+model EmailLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  type       String
+  toEmail    String
+  fromEmail  String
+  subject    String
+  status     String   @default("sent")
+  providerId String?
+  error      String?
+  invoiceId  String?
+
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
 }
 
 model LineItem {

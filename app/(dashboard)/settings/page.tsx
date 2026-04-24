@@ -43,6 +43,8 @@ export default async function SettingsPage() {
             plan={plan.id}
             stripeReady={stripeReady}
             hasSubscription={Boolean(user.stripeSubId)}
+            spoofEnabled={process.env.DEV_ALLOW_SPOOF_BILLING === "1"}
+            stripeStatus={user.stripeStatus}
           />
         </section>
       </div>

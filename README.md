@@ -18,6 +18,9 @@ Built as a complete reference implementation of a small SaaS: beautiful marketin
 - **Settings** — business information and billing panel
 - **Stripe billing** — Checkout for upgrades, Customer Portal for managing the subscription, and a webhook that keeps plan state in sync
 - **Plan gating** — 3 invoices/month on Free, unlimited on Pro; 5-client limit on Free, unlimited on Pro
+- **Transactional email** — welcome emails on signup, invoice-send flow, all delivered through [Resend](https://resend.com) with a graceful dev-only fallback and a persistent email log
+- **Admin dashboard** — separate `/admin` control center with platform-wide stats, user management (promote admins, flip plans, delete), all-invoices view, and email log
+- **Dev-mode spoof billing** — skip Stripe entirely for local testing with `DEV_ALLOW_SPOOF_BILLING=1` — users can "simulate upgrade" in settings and admins can manually grant Pro from the user table
 
 ## Stack
 
@@ -31,6 +34,7 @@ Built as a complete reference implementation of a small SaaS: beautiful marketin
 | Auth         | Custom JWT cookies (`jose`, `bcryptjs`)  |
 | Validation   | Zod                                      |
 | Payments     | Stripe (Checkout + Portal + Webhooks)    |
+| Email        | Resend + custom React-less HTML templates |
 | Icons        | Lucide                                   |
 
 Everything is server-rendered with the App Router. Client components are used only where interactivity demands it (forms, action bars, dialogs).
@@ -42,23 +46,29 @@ invoiceflow/
 ├── app/
 │   ├── (marketing)/       # Public-facing pages (landing, pricing)
 │   ├── (auth)/            # Signup / login
-│   ├── (dashboard)/       # Authenticated app (dashboard, invoices, clients, settings)
-│   └── api/               # Route handlers (auth, invoices, clients, user, stripe)
+│   ├── (dashboard)/       # Authenticated user app
+│   ├── (admin)/           # Admin-only /admin/* control center
+│   └── api/               # Route handlers (auth, invoices, clients, stripe, admin, dev, invoice send)
 ├── components/
 │   ├── ui/                # Primitive design-system components
 │   ├── marketing/         # Navbar, footer, invoice mockup
 │   ├── dashboard/         # Sidebar, topbar, page header
-│   ├── invoices/          # Form, template, actions
-│   └── clients/           # List, dialog
+│   ├── invoices/          # Form, template, actions, send dialog
+│   ├── clients/           # List, dialog
+│   └── admin/             # Admin sidebar
 ├── lib/
 │   ├── auth.ts            # Session helpers
+│   ├── admin.ts           # Admin auth helpers
 │   ├── db.ts              # Prisma client (with driver adapter)
 │   ├── stripe.ts          # Stripe client + config check
+│   ├── email.ts           # Resend + dev fallback + email logging
 │   ├── plans.ts           # Plan definitions and limits
 │   ├── usage.ts           # Plan-gating checks
 │   └── utils.ts           # cn, currency/date formatting, invoice numbering
+├── scripts/
+│   └── promote-admin.ts   # Bootstrap: promote users in ADMIN_EMAILS
 └── prisma/
-    └── schema.prisma      # User, Client, Invoice, LineItem models
+    └── schema.prisma      # User, Client, Invoice, LineItem, EmailLog models
 ```
 
 ## Running locally
@@ -90,8 +100,22 @@ npm run dev
 | `STRIPE_WEBHOOK_SECRET`               | Optional | Required to validate Stripe webhook signatures        |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`  | Optional | Exposed to the client                                 |
 | `STRIPE_PRO_PRICE_ID`                 | Optional | The recurring Price ID users upgrade to               |
+| `ADMIN_EMAILS`                        | Optional | Comma-separated emails auto-promoted to admin on signup |
+| `RESEND_API_KEY`                      | Optional | Enables real email delivery via Resend                |
+| `EMAIL_FROM`                          | Optional | e.g. `InvoiceFlow <invoices@yourdomain.com>`          |
+| `DEV_ALLOW_SPOOF_BILLING`             | Optional | Set to `1` to enable the "Simulate upgrade" button and `/api/dev/upgrade` endpoint |
 
-If Stripe vars are missing, the Billing panel shows a friendly "Stripe not configured" notice instead of the upgrade button.
+If Stripe vars are missing, the Billing panel shows a friendly "Stripe not configured" notice instead of the upgrade button. If Resend isn't configured, emails are still persisted to the `EmailLog` table with status `dev_only` so you can see exactly what would have been sent — useful during local development.
+
+### Becoming an admin
+
+Add your email to `ADMIN_EMAILS` **before** signing up and you'll be promoted automatically. If you already signed up, run:
+
+```bash
+npx tsx scripts/promote-admin.ts
+```
+
+to sync roles from the env var. The admin panel lives at `/admin` and is reachable from the sidebar once promoted.
 
 ### Stripe setup (optional)
 

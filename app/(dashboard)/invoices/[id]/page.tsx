@@ -4,8 +4,9 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { InvoiceTemplate } from "@/components/invoices/invoice-template";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { SendInvoiceDialog } from "@/components/invoices/send-invoice-dialog";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Pencil } from "lucide-react";
+import { ArrowLeft, Mail, Pencil } from "lucide-react";
 
 export default async function InvoiceDetailPage({
   params,
@@ -39,6 +40,17 @@ export default async function InvoiceDetailPage({
               Edit
             </Button>
           </Link>
+          <SendInvoiceDialog
+            invoiceId={invoice.id}
+            invoiceNumber={invoice.number}
+            defaultTo={invoice.client?.email ?? ""}
+            trigger={
+              <Button variant="outline" size="sm">
+                <Mail className="h-4 w-4" />
+                Send
+              </Button>
+            }
+          />
           <InvoiceActions id={invoice.id} status={invoice.status} />
         </div>
       </div>

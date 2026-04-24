@@ -10,9 +10,9 @@ import {
   FileText,
   Users,
   Settings,
-  CreditCard,
   LogOut,
   Sparkles,
+  ShieldCheck,
 } from "lucide-react";
 
 const nav = [
@@ -25,9 +25,11 @@ const nav = [
 export function Sidebar({
   user,
   plan,
+  isAdmin,
 }: {
   user: { name: string | null; email: string };
   plan: string;
+  isAdmin: boolean;
 }) {
   const pathname = usePathname();
   return (
@@ -65,6 +67,16 @@ export function Sidebar({
           );
         })}
       </nav>
+
+      {isAdmin && (
+        <Link
+          href="/admin"
+          className="mx-3 mb-3 flex items-center gap-2 rounded-xl border border-ink-200 bg-gradient-to-b from-white to-ink-50 px-3 py-2 text-sm font-medium text-ink-700 hover:border-brand-200 hover:text-ink-900"
+        >
+          <ShieldCheck className="h-4 w-4 text-brand-600" />
+          Admin panel
+        </Link>
+      )}
 
       {plan === "free" && (
         <div className="mx-3 mb-3 p-4 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white relative overflow-hidden">
